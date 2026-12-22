@@ -20,7 +20,7 @@ looker.plugins.visualizations.add({
       <style>
         .rs-wrap { --bg:#fff; --card:#fff; --text:#0f172a; --muted:#64748b; --line:#e2e8f0; --head:#334155;
           --good:#15803d; --warn:#b7791f; --bad:#dc2626; --sel:#2563eb; --selbg:#eff6ff;
-          width:100%; height:100%; box-sizing:border-box; padding:2px 4px; background:var(--bg); color:var(--text);
+          width:100%; height:100%; box-sizing:border-box; padding:2px 4px 0 4px; background:var(--bg); color:var(--text);
           font-family:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
           display:flex; flex-direction:column; overflow:hidden; }
         .rs-wrap.dark { --bg:#111827; --card:#111827; --text:#f1f5f9; --muted:#94a3b8; --line:#1f2937; --head:#cbd5e1;
@@ -30,9 +30,9 @@ looker.plugins.visualizations.add({
         .rs-right { font-size:11px; color:var(--muted); white-space:nowrap; }
         .rs-grid { display:grid; grid-template-columns:repeat(8, minmax(0, 1fr)); gap:5px; width:100%; min-width:0; }
         @media (max-width: 980px) { .rs-grid { grid-template-columns:repeat(4, minmax(0, 1fr)); } }
-        .rs-card { border:1px solid var(--line); border-radius:8px; padding:5px 6px; background:var(--card);
+        .rs-card { border:1px solid var(--line); border-radius:8px; padding:5px 6px 0 6px; background:var(--card);
           display:flex; flex-direction:column; gap:2px; min-width:0; overflow:hidden; box-sizing:border-box; }
-        .rs-card.sel { border:2px solid var(--sel); background:var(--selbg); padding:4px 5px; }
+        .rs-card.sel { border:2px solid var(--sel); background:var(--selbg); padding:4px 5px 0 5px; }
         .rs-card.click { cursor:pointer; } .rs-card.click:hover { border-color:#94a3b8; }
         .rs-card.sel.click:hover { border-color:var(--sel); }
         .rs-name { font-size:10.5px; color:var(--head); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
