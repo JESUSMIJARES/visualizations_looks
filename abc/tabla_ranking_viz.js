@@ -1,6 +1,7 @@
 /**
  * Visualización: Tabla de ranking con Impacto (vista Análisis)
- * Soporta ordenamiento interactivo por clic en encabezados y buscador en vivo.
+ * Soporta ordenamiento interactivo por clic en encabezados, buscador en vivo
+ * y escalado responsivo automático según el ancho del tile en Looker.
  */
 looker.plugins.visualizations.add({
     id: "tabla_ranking",
@@ -42,45 +43,69 @@ looker.plugins.visualizations.add({
       <style>
         .tk-wrap { --bg:#ffffff; --text:#0f172a; --muted:#64748b; --faint:#94a3b8; --line:#eef2f7; --head:#334155; --spark:#2563eb;
           --good:#15803d; --warn:#b7791f; --bad:#dc2626; --input-bg:#f8fafc; --input-line:#cbd5e1;
-          width:100%; height:100%; box-sizing:border-box; padding:2px 4px; display:flex; flex-direction:column;
+          width:100%; height:100%; box-sizing:border-box; padding:2px 4px; display:flex; flex-direction:column; min-width:0;
           background:var(--bg); color:var(--text); font-family:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
         .tk-wrap.dark { --bg:#111827; --text:#f1f5f9; --muted:#94a3b8; --faint:#64748b; --line:#1f2937; --head:#cbd5e1; --spark:#60a5fa;
           --good:#22c55e; --warn:#eab308; --bad:#ef4444; --input-bg:#1f2937; --input-line:#374151; }
-        .tk-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; gap:10px; flex-wrap:wrap; }
-        .tk-title { margin:0; font-size:11px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--head); }
-        .tk-title span { color:var(--muted); font-weight:500; margin-left:8px; letter-spacing:.04em; }
-        .tk-tools { display:flex; align-items:center; gap:8px; margin-left:auto; }
-        .tk-search { height:24px; width:170px; padding:0 8px; border-radius:6px; border:1px solid var(--input-line);
-          background:var(--input-bg); color:var(--text); font-size:11.5px; font-family:inherit; outline:none; transition:border-color .15s; }
+        .tk-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; gap:8px; flex-wrap:wrap; min-width:0; }
+        .tk-title { margin:0; font-size:11px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--head); white-space:nowrap; }
+        .tk-title span { color:var(--muted); font-weight:500; margin-left:6px; letter-spacing:.04em; }
+        .tk-tools { display:flex; align-items:center; gap:6px; margin-left:auto; min-width:0; }
+        .tk-search { height:24px; width:165px; max-width:42vw; padding:0 8px; border-radius:6px; border:1px solid var(--input-line);
+          background:var(--input-bg); color:var(--text); font-size:11.5px; font-family:inherit; outline:none; transition:border-color .15s, width .15s; }
         .tk-search:focus { border-color:var(--spark); }
         .tk-search::placeholder { color:var(--faint); }
-        .tk-right { font-size:11px; color:var(--muted); white-space:nowrap; }
-        .tk-scroll { flex:1; overflow:auto; }
-        table.tk { width:100%; border-collapse:collapse; font-size:12px; color:var(--text); font-family:inherit; }
-        .tk th { position:sticky; top:0; z-index:1; background:var(--bg); font-size:9.5px; font-weight:600; letter-spacing:.06em;
-          text-transform:uppercase; color:var(--muted); padding:5px 6px; border-bottom:1px solid var(--line); text-align:right; white-space:nowrap; user-select:none; }
+        .tk-right { font-size:11px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:220px; }
+        .tk-scroll { flex:1; overflow-y:auto; overflow-x:hidden; min-width:0; }
+        table.tk { width:100%; border-collapse:collapse; font-size:12px; color:var(--text); font-family:inherit; table-layout:fixed; }
+        .tk th { position:sticky; top:0; z-index:1; background:var(--bg); font-size:9.5px; font-weight:600; letter-spacing:.05em;
+          text-transform:uppercase; color:var(--muted); padding:5px 5px; border-bottom:1px solid var(--line); text-align:right; white-space:nowrap;
+          overflow:hidden; text-overflow:ellipsis; user-select:none; }
         .tk th.sortable { cursor:pointer; }
         .tk th.sortable:hover { color:var(--text); background:rgba(148,163,184,.08); }
         .tk th.sorted { color:var(--text); }
-        .tk th .sort-ind { margin-left:3px; font-size:8.5px; opacity:.85; }
+        .tk th .sort-ind { margin-left:2px; font-size:8px; opacity:.85; }
         .tk th.l, .tk td.l { text-align:left; }
         .tk th.c, .tk td.c { text-align:center; }
-        .tk td { padding:5px 6px; border-bottom:1px solid var(--line); text-align:right; white-space:nowrap; color:var(--text); font-variant-numeric:tabular-nums; }
-        .tk td.name { font-weight:600; max-width:130px; overflow:hidden; text-overflow:ellipsis; }
-        .tk td.unit { line-height:1.2; font-size:11.5px; max-width:105px; overflow:hidden; text-overflow:ellipsis; } .tk td.unit small { display:block; color:var(--muted); font-size:10px; overflow:hidden; text-overflow:ellipsis; }
-        .tk small.of { color:var(--faint); font-size:9.5px; margin-left:3px; }
-        .tk .score { font-weight:700; font-size:14px; }
+        .tk td { padding:5px 5px; border-bottom:1px solid var(--line); text-align:right; white-space:nowrap; color:var(--text);
+          font-variant-numeric:tabular-nums; overflow:hidden; text-overflow:ellipsis; }
+        .tk td.name { font-weight:600; }
+        .tk td.unit { line-height:1.15; font-size:11px; }
+        .tk td.unit small { display:block; color:var(--muted); font-size:9.5px; overflow:hidden; text-overflow:ellipsis; }
+        .tk small.of { color:var(--faint); font-size:9px; margin-left:2px; }
+        .tk .score { font-weight:700; font-size:13.5px; }
         .tk .pos b { font-weight:600; }
         .tk .meta .g { color:var(--good); font-weight:700; } .tk .meta .r { color:var(--bad); font-weight:700; }
-        .tk .meta .s { color:var(--muted); margin:0 3px; }
+        .tk .meta .s { color:var(--muted); margin:0 2px; }
         .tk .imp { font-weight:500; }
-        .tk .trend { display:flex; align-items:center; justify-content:flex-end; gap:4px; }
-        .tk .trend svg { width:40px; height:16px; display:block; overflow:visible; }
-        .tk .delta { font-size:10.5px; font-weight:600; min-width:34px; text-align:right; }
+        .tk .trend { display:flex; align-items:center; justify-content:flex-end; gap:3px; min-width:0; }
+        .tk .trend svg { width:38px; height:15px; display:block; overflow:visible; flex-shrink:0; }
+        .tk .delta { font-size:10px; font-weight:600; min-width:30px; text-align:right; }
         .tk tr.click { cursor:pointer; } .tk tr.click:hover td { background:rgba(148,163,184,.08); }
-        .tk.comb td { padding:5px 4px; font-size:11.5px; } .tk.comb th { padding:5px 4px; }
-        .tk.comb td.name { max-width:110px; }
+        .tk.comb td { padding:5px 4px; font-size:11px; } .tk.comb th { padding:5px 4px; }
         .tk-empty { font-size:13px; color:var(--muted); padding:12px 0; }
+
+        /* Densidad media (tiles medianos) */
+        .tk-wrap.d-compact .tk-search { width:125px; font-size:11px; }
+        .tk-wrap.d-compact .tk-right { max-width:140px; font-size:10px; }
+        .tk-wrap.d-compact table.tk { font-size:11px; }
+        .tk-wrap.d-compact .tk th, .tk-wrap.d-compact .tk td { padding:4px 3px; }
+        .tk-wrap.d-compact .tk th { font-size:8.5px; letter-spacing:.03em; }
+        .tk-wrap.d-compact .tk .score { font-size:12px; }
+        .tk-wrap.d-compact .tk .trend svg { width:28px; height:13px; }
+        .tk-wrap.d-compact .tk .delta { font-size:9.5px; min-width:24px; }
+        .tk-wrap.d-compact .tk small.of { display:none; }
+
+        /* Densidad estrecha (tiles chicos: evita scroll horizontal) */
+        .tk-wrap.d-tight .tk-search { width:95px; height:22px; font-size:10.5px; padding:0 6px; }
+        .tk-wrap.d-tight .tk-right { display:none; }
+        .tk-wrap.d-tight table.tk { font-size:10.5px; }
+        .tk-wrap.d-tight .tk th, .tk-wrap.d-tight .tk td { padding:4px 2px; }
+        .tk-wrap.d-tight .tk th { font-size:8px; letter-spacing:0; }
+        .tk-wrap.d-tight .tk .score { font-size:11.5px; }
+        .tk-wrap.d-tight .tk .trend svg { display:none; }
+        .tk-wrap.d-tight .tk .delta { font-size:9px; min-width:0; }
+        .tk-wrap.d-tight .tk small.of { display:none; }
       </style>
       <div class="tk-wrap" id="tk-wrap">
         <div class="tk-head">
@@ -107,7 +132,9 @@ looker.plugins.visualizations.add({
         this._search = this._search || "";
         const sortState = this._sort;
 
-        $("tk-wrap").classList.toggle("dark", config.darkMode === true);
+        const wrapEl = $("tk-wrap");
+        wrapEl.classList.toggle("dark", config.darkMode === true);
+
         if (!dims.length || measures.length < 2) {
             this.addError({ id: "fields", title: "Faltan campos", message: "Usa el elemento (Cliente, Región…) + Periodo Month y las medidas Calificación seleccionada, Vehículos Activos, Vehículos y Km Recorridos." });
             done(); return;
@@ -209,8 +236,8 @@ looker.plugins.visualizations.add({
         const money = (v) => {
             if (v === null || v === undefined) return "—";
             const a = Math.abs(v);
-            if (a >= 1e6) return "$" + (v / 1e6).toLocaleString("es-MX", { maximumFractionDigits: 2 }) + " M";
-            if (a >= 1e4) return "$" + Math.round(v / 1e3).toLocaleString("es-MX") + " mil";
+            if (a >= 1e6) return "$" + (v / 1e6).toLocaleString("es-MX", { maximumFractionDigits: 1 }) + "M";
+            if (a >= 1e4) return "$" + Math.round(v / 1e3).toLocaleString("es-MX") + "k";
             return "$" + Math.round(v).toLocaleString("es-MX");
         };
         const spark = (values) => {
@@ -230,17 +257,6 @@ looker.plugins.visualizations.add({
             const c = r > 0 ? "var(--good)" : r < 0 ? "var(--bad)" : "var(--muted)";
             return `<span class="delta" style="color:${c}">${r > 0 ? "▲" : r < 0 ? "▼" : "■"} ${d1(Math.abs(r))}</span>`;
         };
-
-        // ---------- Columnas visibles ----------
-        const showActivos = config.showActivos !== false && !!mAct;
-        const showKm = config.showKm !== false && !!mKm;
-        const showMeta = config.showMeta === true && !!mIn && !!mOut;
-        const showPos = config.showPos !== false;
-        const showExtra = config.showExtra !== false && !!mExtra;
-        const showTrend = config.showTrend !== false && !!dMonth;
-        const showUnit = dExtras.length > 0;
-        const showRend = comb && showUnit && !!mReal;
-        const showMetaC = comb && !showUnit && !!mIn && !!mOut;
 
         const dn = dName.name.split(".").pop();
         const AUTO = {
@@ -269,26 +285,48 @@ looker.plugins.visualizations.add({
             }
         };
 
-        const th = (key, label, cls = "", title = "") => {
-            const active = sortState.key === key;
-            const ind = active ? `<span class="sort-ind">${sortState.dir === "asc" ? "▲" : "▼"}</span>` : "";
-            return `<th class="${cls} sortable ${active ? "sorted" : ""}" data-sort="${key}"${title ? ` title="${esc(title)}"` : ""}>${esc(label)}${ind}</th>`;
-        };
-
-        const actCell = (r) => {
-            if (r.act === null) return "—";
-            if (r.veh === null || !r.veh) return n0(r.act);
-            return `${n0(r.act)}<small class="of">de ${n0(r.veh)} · ${Math.round(r.act / r.veh * 100)}%</small>`;
-        };
-
         const updateTitle = (shown) => {
             const countText = config.showCount !== false
-                ? (this._search ? `<span>${shown} / ${total}</span>` : `<span>${total}</span>`)
+                ? (this._search ? `<span>${shown}/${total}</span>` : `<span>${total}</span>`)
                 : "";
             $("tk-title").innerHTML = `${esc(config.tableTitle || auto[0])}${countText}`;
         };
 
+        const getDensity = (width) => {
+            if (width < 560) return "tight";
+            if (width < 760) return "compact";
+            return "normal";
+        };
+
         const renderTable = () => {
+            const width = element.clientWidth || wrapEl.clientWidth || 800;
+            const density = getDensity(width);
+            wrapEl.classList.toggle("d-compact", density === "compact");
+            wrapEl.classList.toggle("d-tight", density === "tight");
+
+            // ---------- Columnas visibles (adaptativas en espacios reducidos) ----------
+            const showUnit = dExtras.length > 0;
+            const showActivos = config.showActivos !== false && !!mAct && density !== "tight";
+            const showKm = config.showKm !== false && !!mKm && (comb ? !showUnit && density === "normal" : density !== "tight");
+            const showMeta = config.showMeta === true && !!mIn && !!mOut && density === "normal";
+            const showPos = config.showPos !== false && (comb ? !showUnit && density === "normal" : density !== "tight");
+            const showExtra = config.showExtra !== false && !!mExtra && density === "normal";
+            const showTrend = config.showTrend !== false && !!dMonth;
+            const showRend = comb && showUnit && !!mReal && density !== "tight";
+            const showMetaC = comb && !showUnit && !!mIn && !!mOut && density === "normal";
+
+            const th = (key, label, cls = "", title = "") => {
+                const active = sortState.key === key;
+                const ind = active ? `<span class="sort-ind">${sortState.dir === "asc" ? "▲" : "▼"}</span>` : "";
+                return `<th class="${cls} sortable ${active ? "sorted" : ""}" data-sort="${key}"${title ? ` title="${esc(title)}"` : ""}>${esc(label)}${ind}</th>`;
+            };
+
+            const actCell = (r) => {
+                if (r.act === null) return "—";
+                if (r.veh === null || !r.veh || density === "compact") return n0(r.act);
+                return `${n0(r.act)}<small class="of">de ${n0(r.veh)} · ${Math.round(r.act / r.veh * 100)}%</small>`;
+            };
+
             const q = norm(this._search);
             let viewRows = q
                 ? rows.filter(r => norm(r.name).includes(q) || norm(r.extras.join(" ")).includes(q))
@@ -314,14 +352,14 @@ looker.plugins.visualizations.add({
             const head = [
                 th("name", config.nameHeader || auto[1], "l"),
                 showUnit ? th("unit", config.extraDimsHeader || "Unidad", "l") : "",
-                showActivos ? th("act", "Veh. activos") : "",
+                showActivos ? th("act", density === "compact" ? "Activos" : "Veh. activos") : "",
                 showKm ? th("km", "Km") : "",
                 showMeta ? th("meta", "En meta") : "",
                 showPos ? th("pos", "Pos.") : "",
                 showExtra ? th("extra", config.extraHeader || "Vel. máx.") : "",
                 th("cal", "Calif."),
                 th("impact", "Impacto"),
-                showTrend ? th("delta", "Tendencia") : ""
+                showTrend ? th("delta", density === "tight" ? "Δ" : "Tendencia") : ""
             ].join("");
 
             const headC = [
@@ -331,20 +369,20 @@ looker.plugins.visualizations.add({
                 showMetaC ? th("meta", "En meta") : "",
                 showPos && !showUnit ? th("pos", "Pos.") : "",
                 showRend ? th("rend", "Rend./esp.", "", "Rendimiento real / esperado (km/L)") : "",
-                showUnit ? th("log", "Logrado") : th("log", "Logrado · por veh."),
+                showUnit ? th("log", "Logrado") : th("log", density === "compact" ? "Logrado" : "Logrado · por veh."),
                 th("por", "Por lograr"),
-                showTrend ? th("delta", "Tendencia") : ""
+                showTrend ? th("delta", density === "tight" ? "Δ" : "Tendencia") : ""
             ].join("");
 
             const bodyC = viewRows.map((r, i) => `
       <tr data-i="${i}" class="${r.links.length ? "click" : ""}">
         <td class="l name" title="${esc(r.name)}">${esc(r.name)}</td>
-        ${showUnit ? `<td class="l unit">${esc(r.extras[0] || "")}${r.extras.length > 1 ? `<small>${esc(r.extras.slice(1).join(" · "))}</small>` : ""}</td>` : ""}
+        ${showUnit ? `<td class="l unit" title="${esc(r.extras.join(" · "))}">${esc(r.extras[0] || "")}${r.extras.length > 1 ? `<small>${esc(r.extras.slice(1).join(" · "))}</small>` : ""}</td>` : ""}
         ${showKm && !showUnit ? `<td>${km(r.km)}</td>` : ""}
         ${showMetaC ? `<td class="meta"><span class="g">${r.inM ?? 0}</span><span class="s">/</span><span class="r">${r.outM ?? 0}</span></td>` : ""}
         ${showPos && !showUnit ? `<td class="pos"><b>${r.pos}°</b><small class="of">de ${total}</small></td>` : ""}
         ${showRend ? `<td style="line-height:1.15"><b style="color:${r.real !== null && r.esp !== null && r.real < r.esp ? "var(--bad)" : "var(--good)"}">${d2(r.real)}</b><small class="of" style="display:block">${d2(r.esp)}</small></td>` : ""}
-        <td style="color:var(--good)">${money(r.log)}${!showUnit && r.act ? `<small class="of">${money(r.log / r.act)}</small>` : ""}</td>
+        <td style="color:var(--good)">${money(r.log)}${!showUnit && r.act && density === "normal" ? `<small class="of">${money(r.log / r.act)}</small>` : ""}</td>
         <td style="color:#ea580c;font-weight:600">${money(r.por)}</td>
         ${showTrend ? `<td><div class="trend" title="${r.delta === null ? "" : "vs mes anterior: " + (r.delta > 0 ? "+" : r.delta < 0 ? "−" : "") + money(Math.abs(r.delta))}">${spark(r.trend)}</div></td>` : ""}
       </tr>`).join("");
@@ -352,7 +390,7 @@ looker.plugins.visualizations.add({
             const body = comb ? bodyC : viewRows.map((r, i) => `
       <tr data-i="${i}" class="${r.links.length ? "click" : ""}">
         <td class="l name" title="${esc(r.name)}">${esc(r.name)}</td>
-        ${showUnit ? `<td class="l unit">${esc(r.extras[0] || "")}${r.extras.length > 1 ? `<small>${esc(r.extras.slice(1).join(" · "))}</small>` : ""}</td>` : ""}
+        ${showUnit ? `<td class="l unit" title="${esc(r.extras.join(" · "))}">${esc(r.extras[0] || "")}${r.extras.length > 1 ? `<small>${esc(r.extras.slice(1).join(" · "))}</small>` : ""}</td>` : ""}
         ${showActivos ? `<td>${actCell(r)}</td>` : ""}
         ${showKm ? `<td>${km(r.km)}</td>` : ""}
         ${showMeta ? `<td class="meta"><span class="g">${r.inM ?? 0}</span><span class="s">/</span><span class="r">${r.outM ?? 0}</span></td>` : ""}
@@ -408,13 +446,26 @@ looker.plugins.visualizations.add({
             });
         }
 
+        // ---------- Observer para redimensionar sin scroll lateral ----------
+        this._renderTable = renderTable;
+        if (!this._resizeObserver && typeof ResizeObserver !== "undefined") {
+            let rafId = null;
+            this._resizeObserver = new ResizeObserver(() => {
+                if (rafId) cancelAnimationFrame(rafId);
+                rafId = requestAnimationFrame(() => {
+                    if (this._renderTable) this._renderTable();
+                });
+            });
+            this._resizeObserver.observe(element);
+        }
+
         renderTable();
 
         // ---------- Encabezado derecho ----------
         const rubroLabel = mCalF ? (mCalF.label_short || mCalF.label || "") : "";
         if (comb && !config.rightText) {
             const sIn = rows.reduce((t, r) => t + (r.inM || 0), 0), sOut = rows.reduce((t, r) => t + (r.outM || 0), 0);
-            $("tk-right").innerHTML = showUnit || !mIn ? "Ahorro por lograr"
+            $("tk-right").innerHTML = dExtras.length || !mIn ? "Ahorro por lograr"
                 : `<b style="color:var(--good)">${sIn}</b> en meta · <b style="color:var(--bad)">${sOut}</b> fuera`;
         } else {
             $("tk-right").textContent = config.rightText || rubroLabel.replace(/^.*?\s[-–]\s/, "");
