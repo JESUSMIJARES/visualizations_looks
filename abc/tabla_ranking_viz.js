@@ -1,20 +1,6 @@
 /**
  * Visualización: Tabla de ranking con Impacto (vista Análisis)
- * Sirve para Clientes, Sucursales, Regiones y Vehículos.
- *
- * Cómo alimentarla (Explore "Resumen Ejecutivo Idealease"):
- *  - Dimensión 1: el elemento (Cliente, Localidad, Región o Económico)
- *  - Dimensiones extra (opcionales, ej. Tipo de Vehículo y Modelo): columna "Unidad"
- *  - Periodo Month (para la tendencia y el Δ). Filtra 6 meses.
- *  - Medidas (se reconocen por nombre, el orden no importa):
- *      Calificación seleccionada · Vehículos Activos · Vehículos · Km Recorridos
- *      Unidades en meta · Unidades fuera de meta · Vel. Máx. (opcional)
- *
- * Impacto = (Calificación del elemento − Calificación del nivel superior)
- *           × (Vehículos activos del elemento ÷ Vehículos activos del nivel superior)
- * El "nivel superior" es todo lo que dejan pasar los filtros del dashboard.
- *
- * No requiere dependencias externas.
+ * Soporta ordenamiento interactivo por clic en encabezados (normal y combustible).
  */
 looker.plugins.visualizations.add({
     id: "tabla_ranking",
@@ -67,7 +53,11 @@ looker.plugins.visualizations.add({
         .tk-scroll { flex:1; overflow:auto; }
         table.tk { width:100%; border-collapse:collapse; font-size:12px; color:var(--text); font-family:inherit; }
         .tk th { position:sticky; top:0; z-index:1; background:var(--bg); font-size:9.5px; font-weight:600; letter-spacing:.06em;
-          text-transform:uppercase; color:var(--muted); padding:5px 6px; border-bottom:1px solid var(--line); text-align:right; white-space:nowrap; }
+          text-transform:uppercase; color:var(--muted); padding:5px 6px; border-bottom:1px solid var(--line); text-align:right; white-space:nowrap; user-select:none; }
+        .tk th.sortable { cursor:pointer; }
+        .tk th.sortable:hover { color:var(--text); background:rgba(148,163,184,.08); }
+        .tk th.sorted { color:var(--text); }
+        .tk th .sort-ind { margin-left:3px; font-size:8.5px; opacity:.85; }
         .tk th.l, .tk td.l { text-align:left; }
         .tk th.c, .tk td.c { text-align:center; }
         .tk td { padding:5px 6px; border-bottom:1px solid var(--line); text-align:right; white-space:nowrap; color:var(--text); font-variant-numeric:tabular-nums; }
@@ -101,6 +91,9 @@ looker.plugins.visualizations.add({
         const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
         const toNum = (v) => (v === null || v === undefined || v === "" || isNaN(Number(v))) ? null : Number(v);
 
+        this._sort = this._sort || { key: null, dir: "desc" };
+        const sortState = this._sort;
+
         $("tk-wrap").classList.toggle("dark", config.darkMode === true);
         if (!dims.length || measures.length < 2) {
             this.addError({ id: "fields", title: "Faltan campos", message: "Usa el elemento (Cliente, Región…) + Periodo Month y las medidas Calificación seleccionada, Vehículos Activos, Vehículos y Km Recorridos." });
@@ -125,7 +118,7 @@ looker.plugins.visualizations.add({
         const mExtraF = byName(/velocidad_maxima$/);
         const [mCal, mAct, mVeh, mKm, mIn, mOut, mExtra] = [mCalF, mActF, mVehF, mKmF, mInF, mOutF, mExtraF].map(m => m ? m.name : null);
         const val = (r, m) => m ? toNum(r[m] && r[m].value) : null;
-        // Modo Combustible: el filtro Rubro = Combustible (la medida toma ese nombre). Se mide en pesos, no en calificación.
+
         const norm = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
         const mLog = (byName(/^ahorro_logrado$/) || {}).name || null;
         const mPor = (byName(/^ahorro_por_lograr$/) || {}).name || null;
@@ -155,7 +148,6 @@ looker.plugins.visualizations.add({
                 cal: val(r, mCal), act: val(r, mAct), veh: val(r, mVeh), km: val(r, mKm), inM: val(r, mIn), outM: val(r, mOut), extra: val(r, mExtra),
                 log: val(r, mLog), por: val(r, mPor), real: val(r, mReal), esp: val(r, mEsp)
             };
-            // Clic: primero "Ver Análisis de…" (enlace del elemento) y después el detalle de unidades
             if (m === lastMonth) it.links = [...((r[dName.name] && r[dName.name].links) || []), ...((r[mMain] && r[mMain].links) || [])];
         });
 
@@ -180,13 +172,12 @@ looker.plugins.visualizations.add({
             r.impact = (parentCal !== null && totalAct > 0 && r.act) ? (r.cal - parentCal) * (r.act / totalAct) : null;
         });
 
-        // ---------- Posición (1 = mejor calificación) ----------
-        // En Combustible: 1 = menos ahorro por lograr por vehículo activo
+        // ---------- Posición ----------
         const porVeh = (r) => r.act ? r.por / r.act : r.por;
         if (comb) rows.slice().sort((a, b) => porVeh(a) - porVeh(b)).forEach((r, i) => { r.pos = i + 1; });
         else rows.slice().sort((a, b) => b.cal - a.cal).forEach((r, i) => { r.pos = i + 1; });
 
-        // ---------- Orden ----------
+        // ---------- Orden base (config.sortBy) ----------
         const by = config.sortBy || "impact";
         if (comb) rows.sort((a, b) => (b.por ?? 0) - (a.por ?? 0));
         else if (by === "impact") rows.sort((a, b) => (a.impact ?? 0) - (b.impact ?? 0));
@@ -202,6 +193,14 @@ looker.plugins.visualizations.add({
         const n0 = (v) => Math.round(v).toLocaleString("es-MX");
         const km = (v) => v === null ? "—" : Math.abs(v) >= 1e4 ? Math.round(v / 1e3).toLocaleString("es-MX") + " mil" : n0(v);
         const d1 = (v) => v.toLocaleString("es-MX", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+        const d2 = (v) => v === null ? "—" : v.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        const money = (v) => {
+            if (v === null || v === undefined) return "—";
+            const a = Math.abs(v);
+            if (a >= 1e6) return "$" + (v / 1e6).toLocaleString("es-MX", { maximumFractionDigits: 2 }) + " M";
+            if (a >= 1e4) return "$" + Math.round(v / 1e3).toLocaleString("es-MX") + " mil";
+            return "$" + Math.round(v).toLocaleString("es-MX");
+        };
         const spark = (values) => {
             const pts = values.map((v, i) => ({ v, i })).filter(p => p.v !== null);
             if (pts.length < 2) return "";
@@ -228,6 +227,8 @@ looker.plugins.visualizations.add({
         const showExtra = config.showExtra !== false && !!mExtra;
         const showTrend = config.showTrend !== false && !!dMonth;
         const showUnit = dExtras.length > 0;
+        const showRend = comb && showUnit && !!mReal;
+        const showMetaC = comb && !showUnit && !!mIn && !!mOut;
 
         const dn = dName.name.split(".").pop();
         const AUTO = {
@@ -235,55 +236,82 @@ looker.plugins.visualizations.add({
             sucursal: ["Sucursales", "Sucursal"], economico: ["Vehículos", "Vehículo"]
         };
         const auto = AUTO[dn] || [dName.label_short || dName.label || "", dName.label_short || dName.label || ""];
-
-        const head = [
-            `<th class="l">${esc(config.nameHeader || auto[1])}</th>`,
-            showUnit ? `<th class="l">${esc(config.extraDimsHeader || "Unidad")}</th>` : "",
-            showActivos ? `<th>Veh. activos</th>` : "",
-            showKm ? `<th>Km</th>` : "",
-            showMeta ? `<th>En meta</th>` : "",
-            showPos ? `<th>Pos.</th>` : "",
-            showExtra ? `<th>${esc(config.extraHeader || "Vel. máx.")}</th>` : "",
-            `<th>Calif.</th>`, `<th>Impacto</th>`,
-            showTrend ? `<th>Tendencia</th>` : ""
-        ].join("");
-
-        const money = (v) => {
-            if (v === null || v === undefined) return "—";
-            const a = Math.abs(v);
-            if (a >= 1e6) return "$" + (v / 1e6).toLocaleString("es-MX", { maximumFractionDigits: 2 }) + " M";
-            if (a >= 1e4) return "$" + Math.round(v / 1e3).toLocaleString("es-MX") + " mil";
-            return "$" + Math.round(v).toLocaleString("es-MX");
-        };
-        const d2 = (v) => v === null ? "—" : v.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-        const deltaMoney = (d) => {
-            if (d === null) return `<span class="delta" style="color:var(--faint)">—</span>`;
-            const c = d < 0 ? "var(--good)" : d > 0 ? "var(--bad)" : "var(--muted)";
-            const a = Math.abs(d);
-            const sm = a >= 1e6 ? "$" + (a / 1e6).toLocaleString("es-MX", { maximumFractionDigits: 1 }) + " M"
-                : a >= 1e3 ? "$" + (a / 1e3).toLocaleString("es-MX", { maximumFractionDigits: a >= 1e4 ? 0 : 1 }) + " mil" : "$" + Math.round(a);
-            return `<span class="delta" style="color:${c}">${d < 0 ? "▼" : d > 0 ? "▲" : "■"} ${sm}</span>`;
-        };
         const total = rows.length;
+
+        const getSortValue = (r, key) => {
+            switch (key) {
+                case "name": return r.name;
+                case "unit": return r.extras.join(" ");
+                case "act": return r.act;
+                case "km": return r.km;
+                case "meta": return (r.inM ?? 0) - (r.outM ?? 0);
+                case "pos": return r.pos;
+                case "extra": return r.extra;
+                case "cal": return r.cal;
+                case "impact": return r.impact;
+                case "delta": return r.delta;
+                case "rend": return r.real;
+                case "log": return r.log;
+                case "por": return r.por;
+                default: return null;
+            }
+        };
+
+        const th = (key, label, cls = "", title = "") => {
+            const active = sortState.key === key;
+            const ind = active ? `<span class="sort-ind">${sortState.dir === "asc" ? "▲" : "▼"}</span>` : "";
+            return `<th class="${cls} sortable ${active ? "sorted" : ""}" data-sort="${key}"${title ? ` title="${esc(title)}"` : ""}>${esc(label)}${ind}</th>`;
+        };
+
         const actCell = (r) => {
             if (r.act === null) return "—";
             if (r.veh === null || !r.veh) return n0(r.act);
             return `${n0(r.act)}<small class="of">de ${n0(r.veh)} · ${Math.round(r.act / r.veh * 100)}%</small>`;
         };
-        const showRend = comb && showUnit && !!mReal;
-        const showMetaC = comb && !showUnit && !!mIn && !!mOut;
-        const headC = [
-            `<th class="l">${esc(config.nameHeader || auto[1])}</th>`,
-            showUnit ? `<th class="l">${esc(config.extraDimsHeader || "Unidad")}</th>` : "",
-            showKm && !showUnit ? `<th>Km</th>` : "",
-            showMetaC ? `<th>En meta</th>` : "",
-            showPos && !showUnit ? `<th>Pos.</th>` : "",
-            showRend ? `<th title="Rendimiento real / esperado (km/L)">Rend./esp.</th>` : "",
-            showUnit ? `<th>Logrado</th>` : `<th>Logrado · por veh.</th>`,
-            `<th>Por lograr</th>`,
-            showTrend ? `<th>Tendencia</th>` : ""
-        ].join("");
-        const bodyC = rows.map((r, i) => `
+
+        const renderTable = () => {
+            let viewRows = rows.slice();
+            if (sortState.key) {
+                const dirMul = sortState.dir === "asc" ? 1 : -1;
+                viewRows.sort((a, b) => {
+                    const va = getSortValue(a, sortState.key);
+                    const vb = getSortValue(b, sortState.key);
+                    if (va == null && vb == null) return 0;
+                    if (va == null) return 1;
+                    if (vb == null) return -1;
+                    if (typeof va === "string" || typeof vb === "string") {
+                        return String(va).localeCompare(String(vb), "es") * dirMul;
+                    }
+                    return (va - vb) * dirMul;
+                });
+            }
+
+            const head = [
+                th("name", config.nameHeader || auto[1], "l"),
+                showUnit ? th("unit", config.extraDimsHeader || "Unidad", "l") : "",
+                showActivos ? th("act", "Veh. activos") : "",
+                showKm ? th("km", "Km") : "",
+                showMeta ? th("meta", "En meta") : "",
+                showPos ? th("pos", "Pos.") : "",
+                showExtra ? th("extra", config.extraHeader || "Vel. máx.") : "",
+                th("cal", "Calif."),
+                th("impact", "Impacto"),
+                showTrend ? th("delta", "Tendencia") : ""
+            ].join("");
+
+            const headC = [
+                th("name", config.nameHeader || auto[1], "l"),
+                showUnit ? th("unit", config.extraDimsHeader || "Unidad", "l") : "",
+                showKm && !showUnit ? th("km", "Km") : "",
+                showMetaC ? th("meta", "En meta") : "",
+                showPos && !showUnit ? th("pos", "Pos.") : "",
+                showRend ? th("rend", "Rend./esp.", "", "Rendimiento real / esperado (km/L)") : "",
+                showUnit ? th("log", "Logrado") : th("log", "Logrado · por veh."),
+                th("por", "Por lograr"),
+                showTrend ? th("delta", "Tendencia") : ""
+            ].join("");
+
+            const bodyC = viewRows.map((r, i) => `
       <tr data-i="${i}" class="${r.links.length ? "click" : ""}">
         <td class="l name" title="${esc(r.name)}">${esc(r.name)}</td>
         ${showUnit ? `<td class="l unit">${esc(r.extras[0] || "")}${r.extras.length > 1 ? `<small>${esc(r.extras.slice(1).join(" · "))}</small>` : ""}</td>` : ""}
@@ -295,7 +323,8 @@ looker.plugins.visualizations.add({
         <td style="color:#ea580c;font-weight:600">${money(r.por)}</td>
         ${showTrend ? `<td><div class="trend" title="${r.delta === null ? "" : "vs mes anterior: " + (r.delta > 0 ? "+" : r.delta < 0 ? "−" : "") + money(Math.abs(r.delta))}">${spark(r.trend)}</div></td>` : ""}
       </tr>`).join("");
-        const body = comb ? bodyC : rows.map((r, i) => `
+
+            const body = comb ? bodyC : viewRows.map((r, i) => `
       <tr data-i="${i}" class="${r.links.length ? "click" : ""}">
         <td class="l name" title="${esc(r.name)}">${esc(r.name)}</td>
         ${showUnit ? `<td class="l unit">${esc(r.extras[0] || "")}${r.extras.length > 1 ? `<small>${esc(r.extras.slice(1).join(" · "))}</small>` : ""}</td>` : ""}
@@ -309,12 +338,37 @@ looker.plugins.visualizations.add({
         ${showTrend ? `<td><div class="trend">${spark(r.trend)}${deltaHtml(r.delta)}</div></td>` : ""}
       </tr>`).join("");
 
-        $("tk-table").classList.toggle("comb", comb);
-        $("tk-table").innerHTML = total ? `<thead><tr>${comb ? headC : head}</tr></thead><tbody>${body}</tbody>` : `<tbody><tr><td class="tk-empty">Sin datos</td></tr></tbody>`;
+            const tableEl = $("tk-table");
+            tableEl.classList.toggle("comb", comb);
+            tableEl.innerHTML = total
+                ? `<thead><tr>${comb ? headC : head}</tr></thead><tbody>${body}</tbody>`
+                : `<tbody><tr><td class="tk-empty">Sin datos</td></tr></tbody>`;
+
+            tableEl.querySelectorAll("thead th[data-sort]").forEach(thEl => {
+                thEl.addEventListener("click", () => {
+                    const key = thEl.getAttribute("data-sort");
+                    if (sortState.key === key) {
+                        sortState.dir = sortState.dir === "asc" ? "desc" : "asc";
+                    } else {
+                        sortState.key = key;
+                        sortState.dir = (key === "name" || key === "unit" || key === "pos" || key === "impact") ? "asc" : "desc";
+                    }
+                    renderTable();
+                });
+            });
+
+            tableEl.querySelectorAll("tbody tr[data-i]").forEach(tr => {
+                const r = viewRows[Number(tr.getAttribute("data-i"))];
+                if (r && r.links.length) {
+                    tr.addEventListener("click", (event) => LookerCharts.Utils.openDrillMenu({ links: r.links, event }));
+                }
+            });
+        };
+
+        renderTable();
 
         // ---------- Encabezado ----------
         $("tk-title").innerHTML = `${esc(config.tableTitle || auto[0])}${config.showCount !== false ? `<span>${total}</span>` : ""}`;
-        // A la derecha: el rubro seleccionado (la medida toma su nombre del filtro Rubro)
         const rubroLabel = mCalF ? (mCalF.label_short || mCalF.label || "") : "";
         if (comb && !config.rightText) {
             const sIn = rows.reduce((t, r) => t + (r.inM || 0), 0), sOut = rows.reduce((t, r) => t + (r.outM || 0), 0);
@@ -323,12 +377,6 @@ looker.plugins.visualizations.add({
         } else {
             $("tk-right").textContent = config.rightText || rubroLabel.replace(/^.*?\s[-–]\s/, "");
         }
-
-        // ---------- Clic: detalle de las unidades del elemento ----------
-        element.querySelectorAll("#tk-table tr[data-i]").forEach(tr => {
-            const r = rows[Number(tr.getAttribute("data-i"))];
-            if (r.links.length) tr.addEventListener("click", (event) => LookerCharts.Utils.openDrillMenu({ links: r.links, event }));
-        });
 
         done();
     }
