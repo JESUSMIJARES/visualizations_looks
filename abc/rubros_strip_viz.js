@@ -86,19 +86,31 @@ looker.plugins.visualizations.add({
         const has = (r) => cards.some(m => toNum(r[m.name] && r[m.name].value) !== null);
         while (rows.length > 1 && !has(rows[rows.length - 1])) rows.pop();
         while (rows.length > 1 && !has(rows[0])) rows.shift();
-        const last = rows[rows.length - 1] || {};
-        const prev = rows.length > 1 ? rows[rows.length - 2] : null;
+
+        const validRows = rows.filter(has);
+        const last = validRows[validRows.length - 1] || rows[rows.length - 1] || {};
+        const prev = validRows.length > 1 ? validRows[validRows.length - 2] : null;
 
         const MES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
         const MESL = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
         const ym = (r) => { const m = d0 && r ? String(r[d0].value || "").match(/^(\d{4})-(\d{2})/) : null; return m ? [m[1], parseInt(m[2], 10) - 1] : null; };
-        const lastYm = ym(last), prevYm = ym(prev);
+        const yms = validRows.map(ym).filter(Boolean);
+        const firstYm = yms[0] || null;
+        const lastYm = yms[yms.length - 1] || ym(last);
+        const prevYm = ym(prev);
+
+        const sameYm = (a, b) => a && b && a[0] === b[0] && a[1] === b[1];
+        const autoRight = !lastYm
+            ? ""
+            : (yms.length >= 2 && firstYm && !sameYm(firstYm, lastYm))
+                ? `${MES[firstYm[1]]} ${firstYm[0]} – ${MES[lastYm[1]]} ${lastYm[0]}`
+                : `${MESL[lastYm[1]]} ${lastYm[0]}`;
 
         $("rs-title").textContent = config.title || "";
-        $("rs-right").textContent = config.rightText || (lastYm ? `${MESL[lastYm[1]]} ${lastYm[0]}` : "");
+        $("rs-right").textContent = config.rightText || autoRight;
 
         // ---------- Rubro seleccionado (por el nombre que toma la medida del filtro) ----------
-        const norm = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/^calificacion\s+/, "").trim();
+        const norm = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/^calificacion\s+/, "").trim();
         const selName = mSel ? norm(mSel.label_short || mSel.label) : "";
 
         const goodFrom = Number.isFinite(config.goodFrom) ? config.goodFrom : 80;
