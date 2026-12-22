@@ -1,6 +1,6 @@
 /**
  * Visualización: Tabla de ranking con Impacto (vista Análisis)
- * Soporta ordenamiento interactivo por clic en encabezados (normal y combustible).
+ * Soporta ordenamiento interactivo por clic en encabezados y buscador en vivo.
  */
 looker.plugins.visualizations.add({
     id: "tabla_ranking",
@@ -41,14 +41,19 @@ looker.plugins.visualizations.add({
         element.innerHTML = `
       <style>
         .tk-wrap { --bg:#ffffff; --text:#0f172a; --muted:#64748b; --faint:#94a3b8; --line:#eef2f7; --head:#334155; --spark:#2563eb;
-          --good:#15803d; --warn:#b7791f; --bad:#dc2626;
+          --good:#15803d; --warn:#b7791f; --bad:#dc2626; --input-bg:#f8fafc; --input-line:#cbd5e1;
           width:100%; height:100%; box-sizing:border-box; padding:2px 4px; display:flex; flex-direction:column;
           background:var(--bg); color:var(--text); font-family:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
         .tk-wrap.dark { --bg:#111827; --text:#f1f5f9; --muted:#94a3b8; --faint:#64748b; --line:#1f2937; --head:#cbd5e1; --spark:#60a5fa;
-          --good:#22c55e; --warn:#eab308; --bad:#ef4444; }
-        .tk-head { display:flex; justify-content:space-between; align-items:baseline; margin-bottom:6px; gap:10px; }
+          --good:#22c55e; --warn:#eab308; --bad:#ef4444; --input-bg:#1f2937; --input-line:#374151; }
+        .tk-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; gap:10px; flex-wrap:wrap; }
         .tk-title { margin:0; font-size:11px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--head); }
         .tk-title span { color:var(--muted); font-weight:500; margin-left:8px; letter-spacing:.04em; }
+        .tk-tools { display:flex; align-items:center; gap:8px; margin-left:auto; }
+        .tk-search { height:24px; width:170px; padding:0 8px; border-radius:6px; border:1px solid var(--input-line);
+          background:var(--input-bg); color:var(--text); font-size:11.5px; font-family:inherit; outline:none; transition:border-color .15s; }
+        .tk-search:focus { border-color:var(--spark); }
+        .tk-search::placeholder { color:var(--faint); }
         .tk-right { font-size:11px; color:var(--muted); white-space:nowrap; }
         .tk-scroll { flex:1; overflow:auto; }
         table.tk { width:100%; border-collapse:collapse; font-size:12px; color:var(--text); font-family:inherit; }
@@ -78,7 +83,13 @@ looker.plugins.visualizations.add({
         .tk-empty { font-size:13px; color:var(--muted); padding:12px 0; }
       </style>
       <div class="tk-wrap" id="tk-wrap">
-        <div class="tk-head"><h3 class="tk-title" id="tk-title"></h3><span class="tk-right" id="tk-right"></span></div>
+        <div class="tk-head">
+          <h3 class="tk-title" id="tk-title"></h3>
+          <div class="tk-tools">
+            <input type="search" class="tk-search" id="tk-search" placeholder="Buscar..." aria-label="Buscar en tabla" />
+            <span class="tk-right" id="tk-right"></span>
+          </div>
+        </div>
         <div class="tk-scroll"><table class="tk" id="tk-table"></table></div>
       </div>`;
     },
@@ -90,8 +101,10 @@ looker.plugins.visualizations.add({
         const $ = (id) => element.querySelector("#" + id);
         const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
         const toNum = (v) => (v === null || v === undefined || v === "" || isNaN(Number(v))) ? null : Number(v);
+        const norm = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 
         this._sort = this._sort || { key: null, dir: "desc" };
+        this._search = this._search || "";
         const sortState = this._sort;
 
         $("tk-wrap").classList.toggle("dark", config.darkMode === true);
@@ -119,7 +132,6 @@ looker.plugins.visualizations.add({
         const [mCal, mAct, mVeh, mKm, mIn, mOut, mExtra] = [mCalF, mActF, mVehF, mKmF, mInF, mOutF, mExtraF].map(m => m ? m.name : null);
         const val = (r, m) => m ? toNum(r[m] && r[m].value) : null;
 
-        const norm = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
         const mLog = (byName(/^ahorro_logrado$/) || {}).name || null;
         const mPor = (byName(/^ahorro_por_lograr$/) || {}).name || null;
         const mReal = (byName(/^rendimiento_real$/) || {}).name || null;
@@ -165,7 +177,7 @@ looker.plugins.visualizations.add({
             };
         }).filter(r => comb ? r.por !== null : r.cal !== null);
 
-        // ---------- Nivel superior e Impacto ----------
+        // ---------- Nivel superior e Impacto (sobre universo completo) ----------
         const totalAct = rows.reduce((s, r) => s + (r.act || 0), 0);
         const parentCal = totalAct > 0 ? rows.reduce((s, r) => s + r.cal * (r.act || 0), 0) / totalAct : null;
         rows.forEach(r => {
@@ -269,8 +281,19 @@ looker.plugins.visualizations.add({
             return `${n0(r.act)}<small class="of">de ${n0(r.veh)} · ${Math.round(r.act / r.veh * 100)}%</small>`;
         };
 
+        const updateTitle = (shown) => {
+            const countText = config.showCount !== false
+                ? (this._search ? `<span>${shown} / ${total}</span>` : `<span>${total}</span>`)
+                : "";
+            $("tk-title").innerHTML = `${esc(config.tableTitle || auto[0])}${countText}`;
+        };
+
         const renderTable = () => {
-            let viewRows = rows.slice();
+            const q = norm(this._search);
+            let viewRows = q
+                ? rows.filter(r => norm(r.name).includes(q) || norm(r.extras.join(" ")).includes(q))
+                : rows.slice();
+
             if (sortState.key) {
                 const dirMul = sortState.dir === "asc" ? 1 : -1;
                 viewRows.sort((a, b) => {
@@ -285,6 +308,8 @@ looker.plugins.visualizations.add({
                     return (va - vb) * dirMul;
                 });
             }
+
+            updateTitle(viewRows.length);
 
             const head = [
                 th("name", config.nameHeader || auto[1], "l"),
@@ -340,9 +365,9 @@ looker.plugins.visualizations.add({
 
             const tableEl = $("tk-table");
             tableEl.classList.toggle("comb", comb);
-            tableEl.innerHTML = total
+            tableEl.innerHTML = viewRows.length
                 ? `<thead><tr>${comb ? headC : head}</tr></thead><tbody>${body}</tbody>`
-                : `<tbody><tr><td class="tk-empty">Sin datos</td></tr></tbody>`;
+                : `<tbody><tr><td class="tk-empty">${q ? `Sin coincidencias para "${esc(this._search)}"` : "Sin datos"}</td></tr></tbody>`;
 
             tableEl.querySelectorAll("thead th[data-sort]").forEach(thEl => {
                 thEl.addEventListener("click", () => {
@@ -365,10 +390,27 @@ looker.plugins.visualizations.add({
             });
         };
 
+        // ---------- Buscador (enlazado una sola vez) ----------
+        const searchEl = $("tk-search");
+        if (searchEl && searchEl.value !== this._search) searchEl.value = this._search;
+        if (searchEl && !searchEl.dataset.bound) {
+            searchEl.dataset.bound = "1";
+            searchEl.addEventListener("input", () => {
+                this._search = searchEl.value;
+                renderTable();
+            });
+            searchEl.addEventListener("keydown", (e) => {
+                if (e.key === "Escape" && searchEl.value) {
+                    searchEl.value = "";
+                    this._search = "";
+                    renderTable();
+                }
+            });
+        }
+
         renderTable();
 
-        // ---------- Encabezado ----------
-        $("tk-title").innerHTML = `${esc(config.tableTitle || auto[0])}${config.showCount !== false ? `<span>${total}</span>` : ""}`;
+        // ---------- Encabezado derecho ----------
         const rubroLabel = mCalF ? (mCalF.label_short || mCalF.label || "") : "";
         if (comb && !config.rightText) {
             const sIn = rows.reduce((t, r) => t + (r.inM || 0), 0), sOut = rows.reduce((t, r) => t + (r.outM || 0), 0);
