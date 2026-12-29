@@ -44,14 +44,14 @@ looker.plugins.visualizations.add({
           --good:#16a34a; --warn:#eab308; --bad:#dc2626; --orange:#f97316;
           width:100%; height:100%; box-sizing:border-box; padding:2px 4px; overflow:auto; background:var(--bg); color:var(--text);
           font-family:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
-        .cp-fit { display:flex; flex-direction:column; gap:12px; }
-        .cp-fit.compact { gap:8px; }
+        .cp-fit { --e:0px; display:flex; flex-direction:column; gap:calc(12px + var(--e) * 2); }
+        .cp-fit.compact { gap:calc(8px + var(--e) * 2); }
         .cp-fit.compact .cp-sec { margin-bottom:4px; }
         .cp-fit.compact .cp-kpi { padding:0 0 0 8px; }
-        .cp-fit.compact .cp td { padding-top:2px; padding-bottom:2px; }
+        .cp-fit.compact .cp td { padding-top:calc(2px + var(--e)); padding-bottom:calc(2px + var(--e)); }
         .cp-fit.compact .cp th { padding-top:2px; padding-bottom:3px; }
         .cp-fit.compact .cp-leg { margin-top:4px; gap:2px 10px; }
-        .cp-fit.compact .cp-dist { gap:2px 8px; grid-template-columns:76px minmax(30px, 240px) 40px; }
+        .cp-fit.compact .cp-dist { gap:calc(2px + var(--e)) 8px; grid-template-columns:76px minmax(30px, 240px) 40px; }
         .cp-fit.compact .cp-kpis { gap:6px 14px; }
         .cp-fit.compact .cp-kpi { min-width:80px; }
         .cp-fit.compact .cp td, .cp-fit.compact .cp th { padding-left:5px; padding-right:5px; }
@@ -78,7 +78,7 @@ looker.plugins.visualizations.add({
         .cp th { font-size:9.5px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:var(--muted);
           padding:5px 10px; border-bottom:1px solid var(--line); text-align:right; white-space:nowrap; }
         .cp th:first-child, .cp td:first-child { text-align:left; }
-        .cp td { padding:5px 8px; border-bottom:1px solid var(--line); text-align:right; white-space:nowrap; color:var(--text); font-variant-numeric:tabular-nums; }
+        .cp td { padding:calc(5px + var(--e)) 8px; border-bottom:1px solid var(--line); text-align:right; white-space:nowrap; color:var(--text); font-variant-numeric:tabular-nums; }
         .cp td.score .sc { display:flex; align-items:center; justify-content:flex-end; gap:14px; }
         .cp .track { width:70px; height:6px; border-radius:999px; background:var(--track); overflow:hidden; }
         .cp .fill { height:100%; border-radius:999px; }
@@ -88,7 +88,7 @@ looker.plugins.visualizations.add({
         .cp-leg { display:flex; gap:14px; flex-wrap:wrap; margin-top:6px; font-size:11.5px; color:var(--muted); }
         .cp-leg span i { display:inline-block; width:9px; height:9px; border-radius:2px; margin-right:5px; vertical-align:-1px; }
         .cp-leg b { color:var(--text); margin-left:3px; }
-        .cp-dist { display:grid; grid-template-columns:100px minmax(80px, 240px) 40px; gap:7px 12px; align-items:center;
+        .cp-dist { display:grid; grid-template-columns:100px minmax(80px, 240px) 40px; gap:calc(7px + var(--e)) 12px; align-items:center;
           font-size:12px; justify-content:center; }
         .cp-dist .bar { height:9px; border-radius:999px; background:var(--track); overflow:hidden; }
         .cp-dist .bar div { height:100%; border-radius:999px; }
@@ -312,21 +312,38 @@ looker.plugins.visualizations.add({
         // ---------- Ajuste al cuadro ----------
         // Primero junta renglones y luego reduce el tamaño, solo lo necesario para que quepa sin scroll.
         // Nunca baja de MIN_ZOOM: si aun así no cabe, queda el scroll para no esconder información.
-        const MIN_ZOOM = 0.8;
+        // Si sobra espacio, agranda hasta MAX_ZOOM y luego separa renglones hasta MAX_EXTRA px.
+        const MIN_ZOOM = 0.8, MAX_ZOOM = 1.16, MAX_EXTRA = 10;
         const ajustar = () => {
             const fit = wrap.querySelector(".cp-fit");
             if (!fit || !wrap.clientHeight) return;
             const cabe = () => wrap.scrollHeight <= wrap.clientHeight && wrap.scrollWidth <= wrap.clientWidth;
+            // renglones que ocupan los datos de arriba: al agrandar no deben bajarse a otro renglón
+            const filas = () => [".cp-kpi", ".cp-hero > *", ".cp-leg span"].map(q =>
+                [...fit.querySelectorAll(q)].map(x => x.getBoundingClientRect().left).filter((x, i, l) => i && x <= l[i - 1]).length).join();
             wrap.style.overflow = "hidden"; // para medir sin que el propio scroll quite espacio
             fit.classList.remove("compact");
             fit.style.zoom = "";
+            fit.style.removeProperty("--e");
             if (!cabe()) {
                 fit.classList.add("compact");
                 for (let z = 100; z >= MIN_ZOOM * 100; z -= 2) {
                     fit.style.zoom = z / 100;
                     if (cabe()) break;
                 }
+            } else if (fit.querySelector("table.cp, .cp-kpi, .cp-dist")) {
+                const antes = filas();
+                let z = 100;
+                while (z < MAX_ZOOM * 100) {
+                    fit.style.zoom = (z + 2) / 100;
+                    if (!cabe() || filas() !== antes) break;
+                    z += 2;
+                }
+                fit.style.zoom = z / 100;
             }
+            let e = 0;
+            while (e < MAX_EXTRA && cabe()) fit.style.setProperty("--e", ++e + "px");
+            if (e && !cabe()) fit.style.setProperty("--e", --e + "px");
             wrap.style.overflow = cabe() ? "hidden" : "auto";
         };
         ajustar();
