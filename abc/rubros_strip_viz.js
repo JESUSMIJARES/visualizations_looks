@@ -80,8 +80,8 @@ looker.plugins.visualizations.add({
         while (rows.length > 1 && !has(rows[0])) rows.shift();
 
         const validRows = rows.filter(has);
-        const last = validRows[validRows.length - 1] || rows[rows.length - 1] || {};
-        const prev = validRows.length > 1 ? validRows[validRows.length - 2] : null;
+        let last = validRows[validRows.length - 1] || rows[rows.length - 1] || {};
+        let prev = validRows.length > 1 ? validRows[validRows.length - 2] : null;
 
         const MES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
         const MESL = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
@@ -114,7 +114,11 @@ looker.plugins.visualizations.add({
           const C = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
           return `${C[i1]}${y1 === y2 ? "" : " " + y1} – ${C[i2]} ${y2}`;
         };
-        $("rs-right").textContent = (config.rightText && config.rightText.trim()) || rangoMeses() || autoRight;
+        const rango = rangoMeses();
+        $("rs-right").textContent = (config.rightText && config.rightText.trim()) || rango || autoRight;
+        // Varios meses con la tendencia separada: el número sale del total de Looker y la línea lleva un punto por mes.
+        // Sin comparación: el total de varios meses no se compara contra un solo mes.
+        if (rango && validRows.length && queryResponse.totals_data && queryResponse.totals_data[cards[0].name]) { last = queryResponse.totals_data; prev = null; }
 
         // ---------- Rubro seleccionado ----------
         const norm = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/^calificacion\s+/, "").trim();
@@ -149,7 +153,8 @@ looker.plugins.visualizations.add({
             const cur = toNum(last[m.name] && last[m.name].value);
             const bef = prev ? toNum(prev[m.name] && prev[m.name].value) : null;
             const series = rows.map(r => toNum(r[m.name] && r[m.name].value));
-            linksBy[i] = (last[m.name] && last[m.name].links) || [];
+            // Los enlaces del total llegan sin texto (o vacíos si la medida no tiene detalle)
+            linksBy[i] = ((last[m.name] && last[m.name].links) || []).filter(l => l.url).map(l => l.label ? l : { ...l, label: "Ver unidades del periodo", type: "measure_default" });
             const vs = prevYm ? `<small>vs ${MES[prevYm[1]]}</small>` : "";
 
             let valHtml, extra = "", deltaHtml = "", color;

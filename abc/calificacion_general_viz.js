@@ -112,10 +112,6 @@ looker.plugins.visualizations.add({
     const vsLabel = (p) => p ? (p.d ? `vs ${p.d} ${MESES[p.i].toLowerCase()}` : `vs ${MESES_L[p.i]}`) : "vs periodo anterior";
     const vals = rows.map(r => toNum(r[mGen] && r[mGen].value));
     const n = rows.length;
-    const cur = n ? vals[n - 1] : null;
-    const prev = n > 1 ? vals[n - 2] : null;
-    const prev3 = vals.slice(Math.max(0, n - 4), n - 1).filter(v => v !== null);
-    const avg3 = prev3.length ? prev3.reduce((a, b) => a + b, 0) / prev3.length : null;
 
     // ---------- Encabezado y valor ----------
     $("cg-title").textContent = config.title || "";
@@ -138,6 +134,13 @@ looker.plugins.visualizations.add({
       return `${C[i1]}${y1 === y2 ? "" : " " + y1} – ${C[i2]} ${y2}`;
     };
     const rango = rangoMeses();
+    // Varios meses con la tendencia separada: el número sale del total de Looker y la línea lleva un punto por mes.
+    // Sin comparación: el total de varios meses no se compara contra un solo mes.
+    const total = rango && n && queryResponse.totals_data && queryResponse.totals_data[mGen] ? queryResponse.totals_data : null;
+    const cur = total ? toNum(total[mGen].value) : n ? vals[n - 1] : null;
+    const prev = !total && n > 1 ? vals[n - 2] : null;
+    const prev3 = total ? [] : vals.slice(Math.max(0, n - 4), n - 1).filter(v => v !== null);
+    const avg3 = prev3.length ? prev3.reduce((a, b) => a + b, 0) / prev3.length : null;
     $("cg-period").textContent = rango || (lm ? `${MESES_L[lm.i]} ${lm.y}` : "");
     $("cg-value").textContent = cur === null ? "—" : fmt(cur);
 
@@ -179,11 +182,12 @@ looker.plugins.visualizations.add({
         const key = `${m.y}-${m.i}`;
         if (many && key === prevKey) return "";
         prevKey = key;
-        return `<text x="${x(i).toFixed(1)}" y="${H - 4}" font-size="10" fill="#64748b" text-anchor="${many ? "start" : "middle"}">${rango || MESES[m.i]}</text>`;
+        return `<text x="${x(i).toFixed(1)}" y="${H - 4}" font-size="10" fill="#64748b" text-anchor="${many ? "start" : "middle"}">${n === 1 && rango || MESES[m.i]}</text>`;
       }).join("");
       const last = pts[pts.length - 1];
       const dots = (many ? [last] : pts).map(p => `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="3" fill="#fff" stroke="#1d4ed8" stroke-width="1.6"/>`).join("");
-      const lastLbl = cur !== null ? `<text x="${(last[0] + 6).toFixed(1)}" y="${(last[1] + 4).toFixed(1)}" font-size="11" font-weight="700" fill="#0f172a">${fmt(cur)}</text>` : "";
+      const lastVal = nums[nums.length - 1];
+      const lastLbl = cur !== null ? `<text x="${(last[0] + 6).toFixed(1)}" y="${(last[1] + 4).toFixed(1)}" font-size="11" font-weight="700" fill="#0f172a">${fmt(lastVal)}</text>` : "";
       chart = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
         ${metaLine}
         ${area ? `<path d="${area}" fill="#3b82f6" fill-opacity="0.08"/>` : ""}
@@ -201,13 +205,15 @@ looker.plugins.visualizations.add({
       if (a >= 1e4) return Math.round(v / 1e3).toLocaleString("es-MX") + " mil";
       return v.toLocaleString("es-MX", { maximumFractionDigits: 0 });
     };
-    const lastRow = n ? rows[n - 1] : null;
+    const lastRow = total || (n ? rows[n - 1] : null);
+    // El total de Looker trae su formato (98%) solo en html, sin "rendered"
+    const texto = (cell) => total && cell.html ? String(cell.html).replace(/<[^>]*>/g, "").trim() : LookerCharts.Utils.textForCell(cell);
     $("cg-stats").innerHTML = measures.slice(1, 5).map((m, i) => {
       const cell = lastRow && lastRow[m.name];
       const v = toNum(cell && cell.value);
       const label = custom[i] || m.label_short || m.label;
       // Cifras grandes en formato corto (850 mil); el resto respeta el formato de LookML (ej. 82%)
-      const txt = v === null ? "—" : Math.abs(v) >= 1e4 ? compact(v) : (LookerCharts.Utils.textForCell(cell) || compact(v));
+      const txt = v === null ? "—" : Math.abs(v) >= 1e4 ? compact(v) : (texto(cell) || compact(v));
       return `<div class="cg-stat"><span class="cg-stat-v">${esc(txt)}</span><span class="cg-stat-l">${esc(label)}</span></div>`;
     }).join("");
     $("cg-stats").style.display = measures.length > 1 ? "" : "none";

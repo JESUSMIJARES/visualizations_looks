@@ -123,7 +123,7 @@ looker.plugins.visualizations.add({
     while (rows.length > 1 && !rowHasData(rows[0])) rows.shift();
 
     const validRows = rows.filter(rowHasData);
-    const last = validRows[validRows.length - 1] || rows[rows.length - 1] || null;
+    let last = validRows[validRows.length - 1] || rows[rows.length - 1] || null;
     const prev = validRows.length > 1 ? validRows[validRows.length - 2] : null;
 
     // ---------- Detectar si el filtro aplicado es de 1 solo mes o de rango ----------
@@ -164,7 +164,7 @@ looker.plugins.visualizations.add({
     const firstYm = yms[0] || null;
     const lastYm = yms[yms.length - 1] || ymOf(last);
     const monthDiff = (a, b) => (a && b) ? (Number(b[0]) - Number(a[0])) * 12 + (b[1] - a[1]) : 0;
-    const showComparison = prev && (singleFromFilter === null ? monthDiff(firstYm, lastYm) >= 1 : !singleFromFilter);
+    let showComparison = prev && (singleFromFilter === null ? monthDiff(firstYm, lastYm) >= 1 : !singleFromFilter);
 
     // ---------- Encabezado ----------
     $("rg-title").textContent = config.title || "";
@@ -194,7 +194,12 @@ looker.plugins.visualizations.add({
       const C = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
       return `${C[i1]}${y1 === y2 ? "" : " " + y1} – ${C[i2]} ${y2}`;
     };
-    periodEl.textContent = rangoMeses() || (showComparison ? `${periodName(last)} vs ${periodName(prev)}` : periodName(last));
+    // Varios meses con la tendencia separada: el número sale del total de Looker y la línea lleva un punto por mes.
+    // Sin comparación: el total de varios meses no se compara contra un solo mes.
+    const rango = rangoMeses();
+    const periodo = showComparison ? `${periodName(last)} vs ${periodName(prev)}` : periodName(last);
+    if (rango && last && queryResponse.totals_data && queryResponse.totals_data[measures[0].name]) { last = queryResponse.totals_data; showComparison = false; }
+    periodEl.textContent = rango || periodo;
 
     // ---------- Minitendencia (SVG) ----------
     const sparkline = (values, color) => {
@@ -231,7 +236,8 @@ looker.plugins.visualizations.add({
       const series = rows.map(r => toNum(r[m.name] && r[m.name].value));
       const state = stateOf(cur);
       const color = COLORS[state];
-      linksByIndex[idx] = (last && last[m.name] && last[m.name].links) || [];
+      // Los enlaces del total llegan sin texto (o vacíos si la medida no tiene detalle)
+      linksByIndex[idx] = ((last && last[m.name] && last[m.name].links) || []).filter(l => l.url).map(l => l.label ? l : { ...l, label: "Ver unidades del periodo", type: "measure_default" });
 
       let valueHtml, badgeHtml, deltaHtml = "";
       if (cur === null) {
