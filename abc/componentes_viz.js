@@ -320,7 +320,7 @@ looker.plugins.visualizations.add({
             const cabe = () => wrap.scrollHeight <= wrap.clientHeight && wrap.scrollWidth <= wrap.clientWidth;
             // renglones que ocupan los datos de arriba: al agrandar no deben bajarse a otro renglón
             const filas = () => [".cp-kpi", ".cp-hero > *", ".cp-leg span"].map(q =>
-                [...fit.querySelectorAll(q)].map(x => x.getBoundingClientRect().left).filter((x, i, l) => i && x <= l[i - 1]).length).join();
+                [...fit.querySelectorAll(q)].map(x => x.getBoundingClientRect()).filter((x, i, l) => i && x.top >= l[i - 1].bottom - 1).length).join();
             wrap.style.overflow = "hidden"; // para medir sin que el propio scroll quite espacio
             fit.classList.remove("compact");
             fit.style.zoom = "";
