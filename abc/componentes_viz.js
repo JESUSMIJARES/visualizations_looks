@@ -43,7 +43,21 @@ looker.plugins.visualizations.add({
         .cp-wrap { --bg:#ffffff; --text:#0f172a; --muted:#64748b; --line:#e2e8f0; --track:#eef2f7; --head:#334155;
           --good:#16a34a; --warn:#eab308; --bad:#dc2626; --orange:#f97316;
           width:100%; height:100%; box-sizing:border-box; padding:2px 4px; overflow:auto; background:var(--bg); color:var(--text);
-          font-family:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; display:flex; flex-direction:column; gap:12px; }
+          font-family:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+        .cp-fit { display:flex; flex-direction:column; gap:12px; }
+        .cp-fit.compact { gap:8px; }
+        .cp-fit.compact .cp-sec { margin-bottom:4px; }
+        .cp-fit.compact .cp-kpi { padding:0 0 0 8px; }
+        .cp-fit.compact .cp td { padding-top:2px; padding-bottom:2px; }
+        .cp-fit.compact .cp th { padding-top:2px; padding-bottom:3px; }
+        .cp-fit.compact .cp-leg { margin-top:4px; gap:2px 10px; }
+        .cp-fit.compact .cp-dist { gap:2px 8px; grid-template-columns:76px minmax(30px, 240px) 40px; }
+        .cp-fit.compact .cp-kpis { gap:6px 14px; }
+        .cp-fit.compact .cp-kpi { min-width:80px; }
+        .cp-fit.compact .cp td, .cp-fit.compact .cp th { padding-left:5px; padding-right:5px; }
+        .cp-fit.compact .cp .track { width:44px; }
+        .cp-fit.compact .cp-mcell { padding:3px 8px; }
+        .cp-fit.compact .cp-mcell.hl { padding:2px 7px; }
         .cp-wrap.dark { --bg:#111827; --text:#f1f5f9; --muted:#94a3b8; --line:#1f2937; --track:#1f2937; --head:#cbd5e1;
           --good:#22c55e; --warn:#eab308; --bad:#ef4444; }
         .cp-title { margin:0; font-size:11px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--head); }
@@ -293,7 +307,34 @@ looker.plugins.visualizations.add({
         <b>${d.v.toLocaleString("es-MX")}</b>`).join("")}</div></div>` : "";
 
         const title = config.title || (rubroName && rubroKey !== "general" ? `Componentes · ${rubroName}` : "Componentes");
-        wrap.innerHTML = `<h3 class="cp-title">${esc(title)}</h3>${body}${distHtml}`;
+        wrap.innerHTML = `<div class="cp-fit"><h3 class="cp-title">${esc(title)}</h3>${body}${distHtml}</div>`;
+
+        // ---------- Ajuste al cuadro ----------
+        // Primero junta renglones y luego reduce el tamaño, solo lo necesario para que quepa sin scroll.
+        // Nunca baja de MIN_ZOOM: si aun así no cabe, queda el scroll para no esconder información.
+        const MIN_ZOOM = 0.8;
+        const ajustar = () => {
+            const fit = wrap.querySelector(".cp-fit");
+            if (!fit || !wrap.clientHeight) return;
+            const cabe = () => wrap.scrollHeight <= wrap.clientHeight && wrap.scrollWidth <= wrap.clientWidth;
+            wrap.style.overflow = "hidden"; // para medir sin que el propio scroll quite espacio
+            fit.classList.remove("compact");
+            fit.style.zoom = "";
+            if (!cabe()) {
+                fit.classList.add("compact");
+                for (let z = 100; z >= MIN_ZOOM * 100; z -= 2) {
+                    fit.style.zoom = z / 100;
+                    if (cabe()) break;
+                }
+            }
+            wrap.style.overflow = cabe() ? "hidden" : "auto";
+        };
+        ajustar();
+        if (this._cpObs) this._cpObs.disconnect();
+        if (typeof ResizeObserver !== "undefined") {
+            this._cpObs = new ResizeObserver(ajustar);
+            this._cpObs.observe(wrap);
+        }
 
         // ---------- Clics ----------
         wrap.querySelectorAll("table.cp tr[data-i]").forEach(tr => {
