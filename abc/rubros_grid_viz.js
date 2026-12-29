@@ -36,39 +36,42 @@ looker.plugins.visualizations.add({
   create: function (element) {
     element.innerHTML = `
       <style>
-        .rg-wrap { width: 100%; height: 100%; box-sizing: border-box; padding: 0;
+        .rg-wrap { width: 100%; height: 100%; box-sizing: border-box; padding: 0; overflow: hidden;
           font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
         .rg-card { width: 100%; height: 100%; box-sizing: border-box; background: #fff;
-          border-radius: 10px; padding: 16px 18px; display: flex; flex-direction: column; overflow: auto; }
+          border-radius: 10px; padding: 14px 16px 12px 16px; display: flex; flex-direction: column;
+          overflow-y: auto; overflow-x: hidden; min-width: 0; }
         .rg-card.with-border { border: 1px solid #e5e7eb; box-shadow: 0 1px 3px rgba(17,24,39,.06); }
-        .rg-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+        .rg-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; min-width: 0; }
         .rg-title { margin: 0; font-size: 12px; font-weight: 700; letter-spacing: .06em;
-          text-transform: uppercase; color: #334155; }
-        .rg-legend { display: flex; gap: 6px; flex-wrap: wrap; flex: 1; justify-content: center; }
-        .rg-chip { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; border: 1px solid; }
-        .rg-period { font-size: 11px; color: #94a3b8; margin-left: auto; }
-        .rg-grid { display: grid; gap: 10px; flex: 1; }
+          text-transform: uppercase; color: #334155; white-space: nowrap; }
+        .rg-legend { display: flex; gap: 6px; flex-wrap: wrap; flex: 1; justify-content: center; min-width: 0; }
+        .rg-chip { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; border: 1px solid; white-space: nowrap; }
+        .rg-period { font-size: 11px; color: #94a3b8; margin-left: auto; white-space: nowrap; }
+        .rg-grid { display: grid; gap: 10px; flex: 1; min-width: 0; }
         .rg-item { position: relative; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 12px;
-          background: #f8fafc; display: flex; flex-direction: column; gap: 6px; min-height: 92px; }
+          background: #f8fafc; display: flex; flex-direction: column; gap: 6px; min-height: 92px;
+          min-width: 0; overflow: hidden; box-sizing: border-box; }
         .rg-item.clickable { cursor: pointer; transition: border-color .15s, box-shadow .15s; }
         .rg-item.clickable:hover { border-color: #c7d2e3; box-shadow: 0 4px 12px rgba(17,24,39,.08); }
-        .rg-item-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-        .rg-name { font-size: 12px; font-weight: 600; color: #334155; line-height: 1.2; }
+        .rg-item-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
+        .rg-name { font-size: 12px; font-weight: 600; color: #334155; line-height: 1.2;
+          white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .rg-help { width: 16px; height: 16px; border-radius: 50%; border: 1px solid #cbd5e1; color: #64748b;
           font-size: 10px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex: none; }
-        .rg-body { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; }
-        .rg-left { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
-        .rg-value { font-size: 26px; font-weight: 800; color: #0f172a; line-height: 1; letter-spacing: -.01em; }
+        .rg-body { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; min-width: 0; }
+        .rg-left { display: flex; flex-direction: column; gap: 5px; min-width: 0; flex-shrink: 0; }
+        .rg-value { font-size: 26px; font-weight: 800; color: #0f172a; line-height: 1; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
         .rg-value.pending { font-size: 20px; color: #94a3b8; }
-        .rg-badge { align-self: flex-start; font-size: 10.5px; font-weight: 700; padding: 1px 7px; border-radius: 4px; }
-        .rg-delta { font-size: 12px; font-weight: 700; display: flex; align-items: center; gap: 4px; }
-        .rg-spark { flex: 1; max-width: 120px; height: 36px; }
-        .rg-spark svg { width: 100%; height: 100%; display: block; overflow: visible; }
+        .rg-badge { align-self: flex-start; font-size: 10.5px; font-weight: 700; padding: 1px 7px; border-radius: 4px; white-space: nowrap; }
+        .rg-delta { font-size: 12px; font-weight: 700; display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+        .rg-spark { flex: 1 1 auto; min-width: 24px; max-width: 120px; height: 36px; overflow: hidden; }
+        .rg-spark svg { width: 100%; height: 100%; display: block; overflow: hidden; }
         .s-good { color: #15803d; background: #dcfce7; border-color: #bbf7d0; }
         .s-warn { color: #b45309; background: #fef3c7; border-color: #fde68a; }
         .s-bad  { color: #b91c1c; background: #fee2e2; border-color: #fecaca; }
         .s-none { color: #64748b; background: #f1f5f9; border-color: #e2e8f0; }
-        .rg-card:not(.with-border) { padding: 4px 6px; border-radius: 0; box-shadow: none; }
+        .rg-card:not(.with-border) { padding: 4px 6px 0 6px; border-radius: 0; box-shadow: none; }
       </style>
       <div class="rg-wrap">
         <div class="rg-card with-border" id="rg-card">
@@ -103,7 +106,7 @@ looker.plugins.visualizations.add({
       warn: config.warnLabel || "Atención",
       bad: config.badLabel || "Crítico"
     };
-    const decimals = Number.isFinite(config.decimals) ? config.decimals : 1;
+    const decimals = Number.isFinite(config.decimals) ? Math.max(0, Math.min(4, Math.round(config.decimals))) : 1;
     const pendingText = config.pendingText || "Pendiente de fuente";
     const COLORS = { good: "#16a34a", warn: "#d97706", bad: "#dc2626", none: "#94a3b8" };
     const stateOf = (v) => v === null ? "none" : v >= goodFrom ? "good" : v >= warnFrom ? "warn" : "bad";
@@ -111,16 +114,57 @@ looker.plugins.visualizations.add({
 
     // ---------- Orden por periodo ----------
     let rows = data.slice();
-    if (dims.length > 0) {
-      const d0 = dims[0].name;
-      rows.sort((a, b) => String(a[d0].value).localeCompare(String(b[d0].value)));
+    const d0 = dims.length > 0 ? dims[0].name : null;
+    if (d0) {
+      rows.sort((a, b) => String((a[d0] && a[d0].value) || "").localeCompare(String((b[d0] && b[d0].value) || "")));
     }
-    // Quita los meses sin ningún dato al inicio y al final (mes en curso o meses que Looker rellena)
     const rowHasData = (r) => measures.some(m => toNum(r[m.name] && r[m.name].value) !== null);
     while (rows.length > 1 && !rowHasData(rows[rows.length - 1])) rows.pop();
     while (rows.length > 1 && !rowHasData(rows[0])) rows.shift();
-    const last = rows[rows.length - 1];
-    const prev = rows.length > 1 ? rows[rows.length - 2] : null;
+
+    const validRows = rows.filter(rowHasData);
+    const last = validRows[validRows.length - 1] || rows[rows.length - 1] || null;
+    const prev = validRows.length > 1 ? validRows[validRows.length - 2] : null;
+
+    // ---------- Detectar si el filtro aplicado es de 1 solo mes o de rango ----------
+    const detectSingleMonthFilter = () => {
+      const filters = (queryResponse.applied && queryResponse.applied.filters) || {};
+      for (const [field, f] of Object.entries(filters)) {
+        const expr = String((f && (f.expression || f.value || f.filter)) || "").toLowerCase();
+        if (!expr) continue;
+        const isDateField = (d0 && field === d0) || /month|date|periodo|fecha/.test(field.toLowerCase());
+        if (!isDateField) continue;
+
+        if (/\b(this|current)\s+month\b|\b1\s+month\b|\blast\s+1\s+month\b|\beste\s+mes\b/.test(expr)) {
+          return true;
+        }
+        const rangeMatch = expr.match(/(\d{4}-\d{2})-\d{2}\s*(?:to|\.\.|-)\s*(\d{4}-\d{2})-\d{2}/);
+        if (rangeMatch) return rangeMatch[1] === rangeMatch[2];
+        const daysMatch = expr.match(/(\d+)\s*d[ií]a?s?/);
+        if (daysMatch && Number(daysMatch[1]) >= 32) return false;
+      }
+      return null;
+    };
+
+    const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+    const ymOf = (row) => {
+      if (!row || !d0) return null;
+      const raw = String((row[d0] && row[d0].value) || "");
+      const m = raw.match(/^(\d{4})-(\d{2})/);
+      return m ? [m[1], parseInt(m[2], 10) - 1] : null;
+    };
+    const periodName = (row) => {
+      if (!row || !d0) return "";
+      const ym = ymOf(row);
+      return ym ? MESES[ym[1]] : LookerCharts.Utils.textForCell(row[d0]);
+    };
+
+    const singleFromFilter = detectSingleMonthFilter();
+    const yms = validRows.map(ymOf).filter(Boolean);
+    const firstYm = yms[0] || null;
+    const lastYm = yms[yms.length - 1] || ymOf(last);
+    const monthDiff = (a, b) => (a && b) ? (Number(b[0]) - Number(a[0])) * 12 + (b[1] - a[1]) : 0;
+    const showComparison = prev && (singleFromFilter === null ? monthDiff(firstYm, lastYm) >= 1 : !singleFromFilter);
 
     // ---------- Encabezado ----------
     $("rg-title").textContent = config.title || "";
@@ -133,16 +177,9 @@ looker.plugins.visualizations.add({
       `<span class="rg-chip s-warn">▲ ${warnFrom}–${goodFrom} ${esc(labels.warn)}</span>` +
       `<span class="rg-chip s-bad">◆ &lt; ${warnFrom} ${esc(labels.bad)}</span>`;
 
-    const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
-    const periodName = (row) => {
-      if (!row || dims.length === 0) return "";
-      const raw = String(row[dims[0].name].value || "");
-      const m = raw.match(/^(\d{4})-(\d{2})/);
-      return m ? MESES[parseInt(m[2], 10) - 1] : LookerCharts.Utils.textForCell(row[dims[0].name]);
-    };
     const periodEl = $("rg-period");
     periodEl.style.display = config.showPeriod === false ? "none" : "";
-    periodEl.textContent = prev ? `${periodName(last)} vs ${periodName(prev)}` : periodName(last);
+    periodEl.textContent = showComparison ? `${periodName(last)} vs ${periodName(prev)}` : periodName(last);
 
     // ---------- Minitendencia (SVG) ----------
     const sparkline = (values, color) => {
@@ -175,7 +212,7 @@ looker.plugins.visualizations.add({
       const name = m.label_short || m.label;
       const help = m.description || name;
       const cur = last ? toNum(last[m.name] && last[m.name].value) : null;
-      const before = prev ? toNum(prev[m.name] && prev[m.name].value) : null;
+      const before = showComparison && prev ? toNum(prev[m.name] && prev[m.name].value) : null;
       const series = rows.map(r => toNum(r[m.name] && r[m.name].value));
       const state = stateOf(cur);
       const color = COLORS[state];
