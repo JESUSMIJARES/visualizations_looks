@@ -90,10 +90,43 @@ looker.plugins.visualizations.add({
         const lastYm = yms[yms.length - 1] || ym(last);
         const prevYm = ym(prev);
 
-        const sameYm = (a, b) => a && b && a[0] === b[0] && a[1] === b[1];
+        // Detecta si el filtro aplicado corresponde a 1 solo mes o a >= 2 meses
+        const detectSingleMonthFilter = () => {
+            const filters = (queryResponse.applied && queryResponse.applied.filters) || {};
+            const entries = Object.entries(filters);
+            for (const [field, f] of entries) {
+                const expr = String((f && (f.expression || f.value || f.filter)) || "").toLowerCase();
+                if (!expr) continue;
+                const isDateField = (d0 && field === d0) || /month|date|periodo|fecha/.test(field.toLowerCase());
+                if (!isDateField) continue;
+
+                // Periodos explícitos de 1 mes
+                if (/\b(this|current)\s+month\b|\b1\s+month\b|\blast\s+1\s+month\b/.test(expr)) {
+                    return true;
+                }
+                // Rango explícito de fechas YYYY-MM-DD to YYYY-MM-DD
+                const rangeMatch = expr.match(/(\d{4}-\d{2})-\d{2}\s*(?:to|\.\.|-)\s*(\d{4}-\d{2})-\d{2}/);
+                if (rangeMatch) {
+                    return rangeMatch[1] === rangeMatch[2];
+                }
+                // Rango explícito de días (p. ej. "40 days" => >= 2 meses)
+                const daysMatch = expr.match(/(\d+)\s*day/);
+                if (daysMatch && Number(daysMatch[1]) >= 32) {
+                    return false;
+                }
+            }
+            return null;
+        };
+
+        const monthDiff = (a, b) => (a && b) ? (Number(b[0]) - Number(a[0])) * 12 + (b[1] - a[1]) : 0;
+        const singleFromFilter = detectSingleMonthFilter();
+        const hasRange = singleFromFilter !== null
+            ? !singleFromFilter
+            : (firstYm && lastYm && monthDiff(firstYm, lastYm) >= 1 && yms.length >= 2);
+
         const autoRight = !lastYm
             ? ""
-            : (yms.length >= 2 && firstYm && !sameYm(firstYm, lastYm))
+            : hasRange
                 ? `${MES[firstYm[1]]} ${firstYm[0]} – ${MES[lastYm[1]]} ${lastYm[0]}`
                 : `${MESL[lastYm[1]]} ${lastYm[0]}`;
 
