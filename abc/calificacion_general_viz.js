@@ -122,7 +122,23 @@ looker.plugins.visualizations.add({
     $("cg-card").classList.toggle("with-border", config.showCard !== false);
     const lm = n ? monthOf(rows[n - 1]) : null;
     const pm = n > 1 ? monthOf(rows[n - 2]) : null;
-    $("cg-period").textContent = lm ? `${MESES_L[lm.i]} ${lm.y}` : "";
+    // Varios meses elegidos: Looker entrega un solo total del periodo; el letrero muestra el rango ("oct – dic 2026").
+    // Con un solo mes, o si los datos vienen mes por mes, devuelve "" y el letrero queda como siempre.
+    const rangoMeses = () => {
+      const f = queryResponse.applied_filters || {};
+      const k = Object.keys(f).find(n => /\.mes_(hasta|month)$/.test(n) && f[n] && f[n].value);
+      const m = k && String(f[k].value).match(/^(\d{4})[-\/](\d{1,2})(?:[-\/](\d{1,2}))?\s+to\s+(\d{4})[-\/](\d{1,2})(?:[-\/](\d{1,2}))?$/);
+      if (!m) return "";
+      const dMes = queryResponse.fields.dimension_like.find(d => /\.mes_month$/.test(d.name));
+      if (dMes && new Set(data.map(r => String(r[dMes.name].value))).size > 1) return "";
+      const fin = new Date(Date.UTC(+m[4], +m[5] - 1, +(m[6] || 1)) - 864e5); // la fecha final no se incluye
+      const [y1, i1, y2, i2] = [+m[1], +m[2] - 1, fin.getUTCFullYear(), fin.getUTCMonth()];
+      if (y1 * 12 + i1 >= y2 * 12 + i2) return "";
+      const C = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+      return `${C[i1]}${y1 === y2 ? "" : " " + y1} – ${C[i2]} ${y2}`;
+    };
+    const rango = rangoMeses();
+    $("cg-period").textContent = rango || (lm ? `${MESES_L[lm.i]} ${lm.y}` : "");
     $("cg-value").textContent = cur === null ? "—" : fmt(cur);
 
     const cmp = (d, label) => {
@@ -163,7 +179,7 @@ looker.plugins.visualizations.add({
         const key = `${m.y}-${m.i}`;
         if (many && key === prevKey) return "";
         prevKey = key;
-        return `<text x="${x(i).toFixed(1)}" y="${H - 4}" font-size="10" fill="#64748b" text-anchor="${many ? "start" : "middle"}">${MESES[m.i]}</text>`;
+        return `<text x="${x(i).toFixed(1)}" y="${H - 4}" font-size="10" fill="#64748b" text-anchor="${many ? "start" : "middle"}">${rango || MESES[m.i]}</text>`;
       }).join("");
       const last = pts[pts.length - 1];
       const dots = (many ? [last] : pts).map(p => `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="3" fill="#fff" stroke="#1d4ed8" stroke-width="1.6"/>`).join("");

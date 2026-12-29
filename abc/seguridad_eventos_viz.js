@@ -99,7 +99,22 @@ looker.plugins.visualizations.add({
     $("se-title").textContent = config.title || "";
     $("se-card").classList.toggle("with-border", config.showCard !== false);
     const lm = last && dims.length ? String(last[dims[0].name].value).match(/^(\d{4})-(\d{2})/) : null;
-    $("se-period").textContent = lm ? `${MESES_L[parseInt(lm[2], 10) - 1]} ${lm[1]}` : "";
+    // Varios meses elegidos: Looker entrega un solo total del periodo; el letrero muestra el rango ("oct – dic 2026").
+    // Con un solo mes, o si los datos vienen mes por mes, devuelve "" y el letrero queda como siempre.
+    const rangoMeses = () => {
+      const f = queryResponse.applied_filters || {};
+      const k = Object.keys(f).find(n => /\.mes_(hasta|month)$/.test(n) && f[n] && f[n].value);
+      const m = k && String(f[k].value).match(/^(\d{4})[-\/](\d{1,2})(?:[-\/](\d{1,2}))?\s+to\s+(\d{4})[-\/](\d{1,2})(?:[-\/](\d{1,2}))?$/);
+      if (!m) return "";
+      const dMes = queryResponse.fields.dimension_like.find(d => /\.mes_month$/.test(d.name));
+      if (dMes && new Set(data.map(r => String(r[dMes.name].value))).size > 1) return "";
+      const fin = new Date(Date.UTC(+m[4], +m[5] - 1, +(m[6] || 1)) - 864e5); // la fecha final no se incluye
+      const [y1, i1, y2, i2] = [+m[1], +m[2] - 1, fin.getUTCFullYear(), fin.getUTCMonth()];
+      if (y1 * 12 + i1 >= y2 * 12 + i2) return "";
+      const C = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+      return `${C[i1]}${y1 === y2 ? "" : " " + y1} – ${C[i2]} ${y2}`;
+    };
+    $("se-period").textContent = rangoMeses() || (lm ? `${MESES_L[parseInt(lm[2], 10) - 1]} ${lm[1]}` : "");
 
     $("se-top").innerHTML = `
       <div class="se-big"><b>${n0(val(last, headline))}</b><span>${esc(config.headlineLabel || "")}</span></div>
