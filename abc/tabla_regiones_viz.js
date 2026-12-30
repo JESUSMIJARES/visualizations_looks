@@ -222,7 +222,10 @@ looker.plugins.visualizations.add({
       </tr>`;
 
         const sortedCol = { vehiculos: 1, general: 3, logrado: 4, porLograr: 5, region: 0 }[by];
-        const headers = ["Región", "Vehículos", "Km/Veh", "General", "Ahorro logrado", "Ahorro por lograr", "Tendencia", "Δ Mes"];
+        // Tabla por niveles (campo "nivel"): el nombre sale del enlace de cada fila; con cualquier otro campo queda "Región".
+        const enlace = /\.nivel$/.test(dRegion) ? rowsOut.flatMap(r => r.links).map(l => String(l.label || "").match(/ de est[ea] (región|sucursal|cliente|vehículo)$/)).find(Boolean) : null;
+        const primera = enlace ? enlace[1][0].toUpperCase() + enlace[1].slice(1) : "Región";
+        const headers = [primera, "Vehículos", "Km/Veh", "General", "Ahorro logrado", "Ahorro por lograr", "Tendencia", "Δ Mes"];
 
         $("tr-table").innerHTML =
             `<thead><tr>${headers.map((h, i) => `<th class="${i === sortedCol ? "sorted" : ""}">${h}</th>`).join("")}</tr></thead>` +
