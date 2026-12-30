@@ -197,7 +197,7 @@ looker.plugins.visualizations.add({
     // Varios meses con la tendencia separada: el número sale del total de Looker y la línea lleva un punto por mes.
     // Sin comparación: el total de varios meses no se compara contra un solo mes.
     const rango = rangoMeses();
-    const periodo = showComparison ? `${periodName(last)} vs ${periodName(prev)}` : periodName(last);
+    const periodo = [periodName(last), (ymOf(last) || [])[0]].filter(Boolean).join(" "); // solo el mes elegido: "diciembre 2026"
     if (rango && last && queryResponse.totals_data && queryResponse.totals_data[measures[0].name]) { last = queryResponse.totals_data; showComparison = false; }
     periodEl.textContent = rango || periodo;
 
